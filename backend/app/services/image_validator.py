@@ -64,6 +64,9 @@ def validate_and_process_image(file_bytes: bytes, filename: str = "upload") -> T
         )
 
     # 3. Deep image integrity check with Pillow
+    detected_format: str = ""
+    width: int = 0
+    height: int = 0
     try:
         with Image.open(io.BytesIO(file_bytes)) as img:
             detected_format = (img.format or "").upper()
@@ -72,7 +75,7 @@ def validate_and_process_image(file_bytes: bytes, filename: str = "upload") -> T
                     status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                     detail=f"Invalid image format '{detected_format}'. Supported formats are JPEG, PNG, and WebP."
                 )
-            # Reconcile detected format
+            # Reconcile detected format with magic bytes
             if detected_format == "JPEG" and magic_format != "JPEG":
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -86,7 +89,8 @@ def validate_and_process_image(file_bytes: bytes, filename: str = "upload") -> T
                     detail="Image contains invalid dimensions."
                 )
 
-            # Extra integrity verification
+            # Extra integrity verification — must be the last call on img
+            # because verify() invalidates the image object.
             img.verify()
     except UnidentifiedImageError:
         raise HTTPException(
